@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Unified Chatbot Interface</title>
+  <style>
+    body {
+      font-family: "Arial", sans-serif;
+      background-color: #121212;
+      color: white;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+    }
+
+    .logout-btn {
+      position: absolute;
+      top: 10px;
+      right: 20px;
+      background: red;
+      color: white;
+      padding: 8px 12px;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    .logout-btn:hover {
+      background: darkred;
+    }
+
+    .chat-container {
+      background: #1e1e1e;
+      padding: 20px;
+      width: 700px;
+      box-shadow: 0px 0px 15px rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      animation: fadeIn 0.5s ease-in-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    #chat-box {
+      border: 1px solid #333;
+      padding: 10px;
+      height: 450px;
+      overflow-y: auto;
+      margin-bottom: 15px;
+      display: flex;
+      flex-direction: column;
+      background: #2a2a2a;
+      border-radius: 5px;
+    }
+
+    .chat-bubble {
+      padding: 10px;
+      margin: 5px;
+      border-radius: 10px;
+      max-width: 80%;
+      display: inline-block;
+      white-space: pre-line;
+      animation: fadeIn 0.3s ease-in-out;
+    }
+
+    .user {
+      background-color: #0056b3;
+      align-self: flex-end;
+      color: white;
+    }
+
+    .bot {
+      background-color: #444;
+      align-self: flex-start;
+      color: white;
+    }
+
+    .typing-indicator {
+      font-style: italic;
+      color: gray;
+      margin-left: 10px;
+    }
+
+    .input-container {
+      display: flex;
+      align-items: center;
+      background: #333;
+      padding: 10px;
+      border-radius: 5px;
+      gap: 10px;
+    }
+
+    #user-input {
+      flex: 1;
+      padding: 10px;
+      border: none;
+      background: transparent;
+      color: white;
+      outline: none;
+    }
+
+    .btn {
+      background: none;
+      border: none;
+      color: white;
+      font-size: 20px;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+
+    .btn:hover {
+      color: #007bff;
+    }
+
+    .footer {
+      margin-top: 20px;
+      text-align: center;
+      font-size: 14px;
+      color: gray;
+    }
+  </style>
+  
+  <script>
+    let lastBotResponse = "";
+    let currentUtterance = null;
+
+    function appendMessage(sender, messageHtml) {
+      const chatBox = document.getElementById("chat-box");
+      const bubble = document.createElement("div");
+      bubble.className = "chat-bubble " + (sender === "You" ? "user" : "bot");
+      bubble.innerHTML = `<strong>${sender}:</strong><br>${messageHtml}`;
+      chatBox.appendChild(bubble);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    async function sendMessage() {
+      const inputElement = document.getElementById("user-input");
+      const message = inputElement.value.trim();
+      if (!message) return;
+      appendMessage("You", message);
+      inputElement.value = "";
+      
+      const chatBox = document.getElementById("chat-box");
+      let typingIndicator = document.createElement("div");
+      typingIndicator.className = "typing-indicator";
+      typingIndicator.innerText = "Bot is typing...";
+      chatBox.appendChild(typingIndicator);
+      chatBox.scrollTop = chatBox.scrollHeight;
+
+      try {
+        const res = await fetch('/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: message })
+        });
+        const data = await res.json();
+        chatBox.removeChild(typingIndicator);
+        lastBotResponse = data.response;
+        appendMessage("Bot", lastBotResponse);
+      } catch (error) {
+        console.error(error);
+        chatBox.removeChild(typingIndicator);
+        appendMessage("Bot", "Error processing your message.");
+      }
+    }
+
+    function speakOrStop() {
+      const btn = document.getElementById("speak-btn");
+      if (window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+        btn.innerText = "🔊";
+      } else if (lastBotResponse) {
+        currentUtterance = new SpeechSynthesisUtterance(lastBotResponse);
+        window.speechSynthesis.speak(currentUtterance);
+        btn.innerText = "⏹️";
+        currentUtterance.onend = () => btn.innerText = "🔊";
+      }
+    }
+
+    function startVoiceInput() {
+      const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+      recognition.lang = 'en-US';
+      recognition.start();
+      recognition.onresult = function(event) {
+        document.getElementById("user-input").value = event.results[0][0].transcript;
+      };
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      document.getElementById("user-input").addEventListener("keypress", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          sendMessage();
+        }
+      });
+    });
+  </script>
+</head>
+<body>
+  <button class="logout-btn" onclick="window.location.href='/logout'">Logout</button>
+  <div class="chat-container">
+    <h2 style="text-align:center;">Chatbot Interface</h2>
+    <div id="chat-box"></div>
+    <div class="input-container">
+      <input type="text" id="user-input" placeholder="Type your message...">
+      <button class="btn" onclick="startVoiceInput()">🎙️</button>
+      <button class="btn" id="speak-btn" onclick="speakOrStop()">🔊</button>
+      <button class="btn" onclick="sendMessage()">⬆️</button>
+    </div>
+  </div>
+
+  <div class="footer">Developed by Unnam Murali</div>
+</body>
+</html>
